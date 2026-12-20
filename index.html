@@ -1,0 +1,59 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Premium Calculator</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <main class="calculator">
+
+    <header class="header">
+      <div>
+        <h2>Calculator</h2>
+        <p>PREMIUM EDITION</p>
+      </div>
+      <div class="logo">✦</div>
+    </header>
+
+    <section class="display">
+      <div id="history"></div>
+      <div id="result">0</div>
+    </section>
+
+    <section class="buttons">
+      <button class="special" data-action="clear">AC</button>
+      <button class="special" data-action="delete">DEL</button>
+      <button class="operator" data-value="%">%</button>
+      <button class="operator" data-value="/">÷</button>
+
+      <button data-value="7">7</button>
+      <button data-value="8">8</button>
+      <button data-value="9">9</button>
+      <button class="operator" data-value="*">×</button>
+
+      <button data-value="4">4</button>
+      <button data-value="5">5</button>
+      <button data-value="6">6</button>
+      <button class="operator" data-value="-">−</button>
+
+      <button data-value="1">1</button>
+      <button data-value="2">2</button>
+      <button data-value="3">3</button>
+      <button class="operator" data-value="+">+</button>
+
+      <button class="zero" data-value="0">0</button>
+      <button data-value=".">.</button>
+      <button class="equal" data-action="calculate">=</button>
+    </section>
+
+    <footer>DESIGNED FOR SIMPLICITY ✦</footer>
+
+  </main>
+
+  <script src="script.js"></script>
+</body>
+</html>
