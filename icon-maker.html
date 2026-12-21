@@ -1,0 +1,109 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KAI Icon Generator</title>
+<style>
+body {
+  background:#080d1b;
+  color:white;
+  font-family:Arial;
+  text-align:center;
+  padding:25px;
+}
+canvas {
+  width:220px;
+  height:220px;
+  border-radius:30px;
+  margin:25px auto;
+}
+button {
+  display:block;
+  width:100%;
+  padding:16px;
+  margin:15px 0;
+  border:0;
+  border-radius:12px;
+  background:linear-gradient(120deg,#8b5cf6,#06b6d4);
+  color:white;
+  font-size:16px;
+  font-weight:bold;
+}
+</style>
+</head>
+<body>
+
+<h2>KAI CALCULATOR</h2>
+<p>Premium App Icon Generator</p>
+
+<canvas id="icon" width="512" height="512"></canvas>
+
+<button onclick="downloadIcon(192)">
+Download 192 × 192 PNG
+</button>
+
+<button onclick="downloadIcon(512)">
+Download 512 × 512 PNG
+</button>
+
+<script>
+const canvas = document.getElementById("icon");
+const ctx = canvas.getContext("2d");
+
+function drawIcon() {
+  const g = ctx.createLinearGradient(0,0,512,512);
+  g.addColorStop(0,"#160b32");
+  g.addColorStop(0.5,"#101b50");
+  g.addColorStop(1,"#031b32");
+
+  ctx.fillStyle = g;
+  ctx.fillRect(0,0,512,512);
+
+  ctx.strokeStyle="#8b5cf6";
+  ctx.lineWidth=10;
+  ctx.strokeRect(18,18,476,476);
+
+  const textGradient = ctx.createLinearGradient(120,100,390,410);
+  textGradient.addColorStop(0,"#e879f9");
+  textGradient.addColorStop(0.5,"#6366f1");
+  textGradient.addColorStop(1,"#22d3ee");
+
+  ctx.fillStyle=textGradient;
+  ctx.font="italic 900 330px Arial";
+  ctx.textAlign="center";
+  ctx.textBaseline="middle";
+  ctx.fillText("K",256,265);
+
+  ctx.strokeStyle="#22d3ee";
+  ctx.lineWidth=9;
+  ctx.shadowColor="#22d3ee";
+  ctx.shadowBlur=20;
+  ctx.beginPath();
+  ctx.moveTo(100,370);
+  ctx.quadraticCurveTo(240,220,420,175);
+  ctx.stroke();
+  ctx.shadowBlur=0;
+}
+
+function downloadIcon(size) {
+  const output=document.createElement("canvas");
+  output.width=size;
+  output.height=size;
+
+  output.getContext("2d").drawImage(
+    canvas,0,0,size,size
+  );
+
+  const link=document.createElement("a");
+  link.download=`icon-${size}.png`;
+  link.href=output.toDataURL("image/png");
+  link.click();
+}
+
+drawIcon();
+</script>
+
+</body>
+</html>
