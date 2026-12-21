@@ -264,16 +264,28 @@ document.querySelectorAll("[data-value]").forEach(button => {
 
 });
 
-// =====================================
-// CLEAR
-// =====================================
 
+/* =====================================
+   CLEAR ALL + DELETE
+===================================== */
+
+// AC - Clear everything
 $("clearBtn").addEventListener("click", () => {
 
   expression = "";
   updateDisplay();
 
 });
+
+// DEL - Delete last character
+$("deleteBtn").addEventListener("click", () => {
+
+  expression = expression.slice(0, -1);
+
+  updateDisplay();
+
+});
+
 
 // =====================================
 // CALCULATE
