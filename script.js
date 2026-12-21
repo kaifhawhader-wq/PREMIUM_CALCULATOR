@@ -1,39 +1,98 @@
 
-/* =====================================
-   KAI - PREMIUM CALCULATOR ENGINE
-===================================== */
+/* =========================================
+   KAI CALCULATOR
+   PREMIUM SCIENTIFIC CALCULATOR ENGINE
+   Version: 2.0
+========================================= */
+
+"use strict";
+
+// =========================================
+// ELEMENT SELECTOR
+// =========================================
 
 const $ = id => document.getElementById(id);
 
 const expressionDisplay = $("expression");
 const resultDisplay = $("result");
 
-let expression = "";
-let lastAnswer = 0;
-let history = JSON.parse(localStorage.getItem("kaiHistory") || "[]");
+if (!expressionDisplay || !resultDisplay) {
+  throw new Error("KAI Calculator HTML elements not found.");
+}
 
-// =====================================
-// DISPLAY
-// =====================================
+// =========================================
+// SAFE STORAGE
+// =========================================
 
-function updateDisplay() {
-  expressionDisplay.textContent = expression || "";
-
-  if (!expression) {
-    resultDisplay.textContent = "0";
-    return;
-  }
-
+function storageGet(key, fallback = null) {
   try {
-    const value = calculate(expression);
-    resultDisplay.textContent = formatNumber(value);
+    const value = localStorage.getItem(key);
+    return value === null ? fallback : value;
   } catch {
-    resultDisplay.textContent = "0";
+    return fallback;
   }
 }
 
+function storageSet(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch (error) {
+    console.warn("Storage unavailable:", error);
+  }
+}
+
+function storageRemove(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch {}
+}
+
+function loadHistory() {
+  try {
+    const data = JSON.parse(
+      storageGet("kaiHistory", "[]")
+    );
+
+    return Array.isArray(data)
+      ? data.filter(item =>
+          item &&
+          typeof item.expression === "string" &&
+          typeof item.result === "string"
+        ).slice(0, 100)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+// =========================================
+// CALCULATOR STATE
+// =========================================
+
+let expression = "";
+let lastAnswer = Number(storageGet("kaiAnswer", "0")) || 0;
+let history = loadHistory();
+
+let angleMode = storageGet("kaiAngleMode", "DEG");
+
+if (!["DEG", "RAD"].includes(angleMode)) {
+  angleMode = "DEG";
+}
+
+let justCalculated = false;
+
+// =========================================
+// NUMBER FORMAT
+// =========================================
+
 function formatNumber(value) {
-  if (!Number.isFinite(value)) return "Error";
+  if (!Number.isFinite(value)) {
+    throw new Error("Math Error");
+  }
+
+  if (Object.is(value, -0)) {
+    value = 0;
+  }
 
   if (Math.abs(value) < 1e-12 && value !== 0) {
     return "0";
@@ -42,132 +101,295 @@ function formatNumber(value) {
   return Number(value.toPrecision(12)).toString();
 }
 
-// =====================================
-// SAFE MATHEMATICAL ENGINE
-// =====================================
+// =========================================
+// ANGLE CONVERSION
+// =========================================
+
+function toRadians(value) {
+  return angleMode === "DEG"
+    ? value * Math.PI / 180
+    : value;
+}
+
+// =========================================
+// TOKENIZER
+// =========================================
+
+function tokenize(input) {
+
+  const source = input
+    .replace(/π/g, "pi")
+    .replace(/×/g, "*")
+    .replace(/÷/g, "/")
+    .replace(/−/g, "-")
+    .replace(/,/g, ".");
+
+  const pattern =
+    /(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[a-zA-Z]+|[()+\-*/%^!]/g;
+
+  const tokens = source.match(pattern) || [];
+
+  const cleaned = source.replace(/\s/g, "");
+
+  if (tokens.join("").toLowerCase() !== cleaned.toLowerCase()) {
+    throw new Error("Invalid Input");
+  }
+
+  const functions = [
+    "sin", "cos", "tan",
+    "log", "ln", "sqrt"
+  ];
+
+  const constants = ["pi", "ans"];
+
+  const validWords = [...functions, ...constants];
+
+  for (const token of tokens) {
+
+    if (/^[a-zA-Z]+$/.test(token)) {
+
+      if (!validWords.includes(token.toLowerCase())) {
+        throw new Error("Unknown Function");
+      }
+
+    }
+
+  }
+
+  // Implicit multiplication
+  const result = [];
+
+  function canEnd(token) {
+    return (
+      /^(\d|\.)/.test(token) ||
+      constants.includes(token.toLowerCase()) ||
+      token === ")" ||
+      token === "!"
+    );
+  }
+
+  function canStart(token) {
+    return (
+      /^(\d|\.)/.test(token) ||
+      constants.includes(token.toLowerCase()) ||
+      functions.includes(token.toLowerCase()) ||
+      token === "("
+    );
+  }
+
+  for (let i = 0; i < tokens.length; i++) {
+
+    const current = tokens[i];
+    const previous = result[result.length - 1];
+
+    if (
+      previous &&
+      canEnd(previous) &&
+      canStart(current)
+    ) {
+      result.push("*");
+    }
+
+    result.push(current);
+  }
+
+  return result;
+}
+
+// =========================================
+// MATHEMATICAL PARSER
+// =========================================
 
 function calculate(input) {
 
-  let tokens = input
-    .replace(/π/g, "pi")
-    .replace(/×/g, "*")
-    .replace(/÷/g, "/");
-
-  const allowed = /^[0-9+\-*/().,%^!a-zA-Z\s]+$/;
-
-  if (!allowed.test(tokens)) {
-    throw new Error("Invalid input");
+  if (!input.trim()) {
+    throw new Error("Empty Expression");
   }
 
-  tokens = tokens.replace(
-    /\b(sin|cos|tan|log|ln|sqrt|pi|Ans)\b/g,
-    " $1 "
-  );
-
-  const parts = tokens.match(
-    /(?:\d*\.\d+|\d+\.?)(?:[eE][+-]?\d+)?|[a-zA-Z]+|[()+\-*/%^!]/g
-  ) || [];
-
-  if (parts.join("").length !== tokens.replace(/\s/g, "").length) {
-    throw new Error("Invalid expression");
-  }
+  const tokens = tokenize(input);
 
   let position = 0;
 
-  const peek = () => parts[position];
+  const peek = () => tokens[position];
 
-  const consume = () => parts[position++];
+  const consume = () => tokens[position++];
 
-  const factorial = n => {
-    if (!Number.isInteger(n) || n < 0 || n > 170) {
-      throw new Error("Invalid factorial");
+  const factorial = number => {
+
+    if (
+      !Number.isInteger(number) ||
+      number < 0 ||
+      number > 170
+    ) {
+      throw new Error("Invalid Factorial");
     }
 
-    let answer = 1;
+    let result = 1;
 
-    for (let i = 2; i <= n; i++) {
-      answer *= i;
+    for (let i = 2; i <= number; i++) {
+      result *= i;
     }
 
-    return answer;
+    return result;
   };
 
   const functions = {
-    sin: Math.sin,
-    cos: Math.cos,
-    tan: Math.tan,
-    log: Math.log10,
-    ln: Math.log,
-    sqrt: Math.sqrt
+
+    sin: value =>
+      Math.sin(toRadians(value)),
+
+    cos: value =>
+      Math.cos(toRadians(value)),
+
+    tan: value => {
+      const radians = toRadians(value);
+
+      if (Math.abs(Math.cos(radians)) < 1e-12) {
+        throw new Error("Undefined Tangent");
+      }
+
+      return Math.tan(radians);
+    },
+
+    log: value => {
+      if (value <= 0) {
+        throw new Error("Invalid Logarithm");
+      }
+
+      return Math.log10(value);
+    },
+
+    ln: value => {
+      if (value <= 0) {
+        throw new Error("Invalid Logarithm");
+      }
+
+      return Math.log(value);
+    },
+
+    sqrt: value => {
+      if (value < 0) {
+        throw new Error("Invalid Square Root");
+      }
+
+      return Math.sqrt(value);
+    }
+
   };
 
   function primary() {
 
-    let token = consume();
+    const token = consume();
 
     if (token === undefined) {
-      throw new Error("Unexpected end");
+      throw new Error("Unexpected End");
     }
-
-    if (token === "+") return primary();
-    if (token === "-") return -primary();
 
     if (token === "(") {
-      const value = addSub();
+
+      const result = addSub();
 
       if (consume() !== ")") {
-        throw new Error("Missing bracket");
+        throw new Error("Missing Bracket");
       }
 
-      return value;
+      return result;
+
     }
 
-    if (token === "pi") return Math.PI;
-    if (token === "Ans") return lastAnswer;
+    const lower = token.toLowerCase();
 
-    if (functions[token]) {
+    if (lower === "pi") {
+      return { value: Math.PI, percent: false };
+    }
+
+    if (lower === "ans") {
+      return { value: lastAnswer, percent: false };
+    }
+
+    if (functions[lower]) {
+
       if (consume() !== "(") {
-        throw new Error("Function requires brackets");
+        throw new Error("Function Requires Brackets");
       }
 
-      const value = addSub();
+      const argument = addSub();
 
       if (consume() !== ")") {
-        throw new Error("Missing bracket");
+        throw new Error("Missing Bracket");
       }
 
-      return functions[token](value);
+      return {
+        value: functions[lower](argument.value),
+        percent: false
+      };
+
     }
 
-    if (/^\d/.test(token)) {
-      return Number(token);
+    if (/^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(token)) {
+
+      return {
+        value: Number(token),
+        percent: false
+      };
+
     }
 
-    throw new Error("Invalid value");
+    throw new Error("Invalid Value");
+  }
+
+  function postfix() {
+
+    let result = primary();
+
+    while (peek() === "!" || peek() === "%") {
+
+      const operator = consume();
+
+      if (operator === "!") {
+
+        if (result.percent) {
+          throw new Error("Invalid Factorial");
+        }
+
+        result.value = factorial(result.value);
+
+      }
+
+      if (operator === "%") {
+
+        if (result.percent) {
+          throw new Error("Repeated Percentage");
+        }
+
+        result.value /= 100;
+        result.percent = true;
+
+      }
+
+    }
+
+    return result;
   }
 
   function power() {
 
-    let value = primary();
+    const left = postfix();
 
     if (peek() === "^") {
+
       consume();
-      value = Math.pow(value, unary());
+
+      const right = unary();
+
+      return {
+        value: Math.pow(left.value, right.value),
+        percent: false
+      };
+
     }
 
-    return value;
-  }
-
-  function factorialPostfix() {
-
-    let value = power();
-
-    while (peek() === "!") {
-      consume();
-      value = factorial(value);
-    }
-
-    return value;
+    return left;
   }
 
   function unary() {
@@ -179,62 +401,156 @@ function calculate(input) {
 
     if (peek() === "-") {
       consume();
-      return -unary();
+
+      const result = unary();
+
+      return {
+        value: -result.value,
+        percent: false
+      };
     }
 
-    return factorialPostfix();
+    return power();
   }
 
   function multiplyDivide() {
 
-    let value = unary();
+    let result = unary();
 
     while (["*", "/", "%"].includes(peek())) {
 
       const operator = consume();
-      const next = unary();
+      const right = unary();
 
-      if (operator === "*") value *= next;
+      if (operator === "*") {
+        result = {
+          value: result.value * right.value,
+          percent: false
+        };
+      }
 
-      if (operator === "/") value /= next;
+      else if (operator === "/") {
 
-      if (operator === "%") value %= next;
+        if (right.value === 0) {
+          throw new Error("Cannot Divide By Zero");
+        }
+
+        result = {
+          value: result.value / right.value,
+          percent: false
+        };
+
+      }
+
+      else if (operator === "%") {
+
+        if (right.value === 0) {
+          throw new Error("Invalid Modulo");
+        }
+
+        result = {
+          value: result.value % right.value,
+          percent: false
+        };
+
+      }
+
     }
 
-    return value;
+    return result;
   }
 
   function addSub() {
 
-    let value = multiplyDivide();
+    let result = multiplyDivide();
 
     while (peek() === "+" || peek() === "-") {
 
       const operator = consume();
-      const next = multiplyDivide();
 
-      value = operator === "+"
-        ? value + next
-        : value - next;
+      const right = multiplyDivide();
+
+      let rightValue = right.value;
+
+      // Standard calculator percentage
+      if (right.percent) {
+        rightValue *= result.value;
+      }
+
+      result = {
+        value: operator === "+"
+          ? result.value + rightValue
+          : result.value - rightValue,
+
+        percent: false
+      };
+
     }
 
-    return value;
+    return result;
   }
 
   const answer = addSub();
 
-  if (position !== parts.length || !Number.isFinite(answer)) {
-    throw new Error("Math error");
+  if (position !== tokens.length) {
+    throw new Error("Invalid Expression");
   }
 
-  return answer;
+  if (!Number.isFinite(answer.value)) {
+    throw new Error("Math Error");
+  }
+
+  return answer.value;
 }
 
-// =====================================
-// BUTTON INPUT
-// =====================================
+// =========================================
+// DISPLAY
+// =========================================
+
+function updateDisplay() {
+
+  expressionDisplay.textContent = expression;
+
+  if (!expression) {
+
+    resultDisplay.textContent = "0";
+    return;
+
+  }
+
+  try {
+
+    const answer = calculate(expression);
+
+    resultDisplay.textContent = formatNumber(answer);
+
+  } catch {
+
+    resultDisplay.textContent = "0";
+
+  }
+
+}
+
+// =========================================
+// INPUT HANDLER
+// =========================================
 
 function addValue(value) {
+
+  if (justCalculated) {
+
+    if (
+      /^[0-9.]$/.test(value) ||
+      value === "pi" ||
+      value === "sqrt("
+    ) {
+      expression = "";
+    }
+
+    justCalculated = false;
+
+  }
 
   if (value === "±") {
 
@@ -244,15 +560,25 @@ function addValue(value) {
       expression = "-(" + expression + ")";
     }
 
-  } else {
+  }
 
-    if (expression === "Error") expression = "";
+  else {
+
+    if (expression === "Error") {
+      expression = "";
+    }
 
     expression += value;
+
   }
 
   updateDisplay();
+
 }
+
+// =========================================
+// BUTTON EVENTS
+// =========================================
 
 document.querySelectorAll("[data-value]").forEach(button => {
 
@@ -264,32 +590,39 @@ document.querySelectorAll("[data-value]").forEach(button => {
 
 });
 
+// =========================================
+// CLEAR ALL
+// =========================================
 
-/* =====================================
-   CLEAR ALL + DELETE
-===================================== */
-
-// AC - Clear everything
 $("clearBtn").addEventListener("click", () => {
 
   expression = "";
+  justCalculated = false;
+
   updateDisplay();
 
 });
 
-// DEL - Delete last character
+// =========================================
+// DELETE
+// =========================================
+
 $("deleteBtn").addEventListener("click", () => {
 
-  expression = expression.slice(0, -1);
+  if (justCalculated) {
+    expression = "";
+    justCalculated = false;
+  } else {
+    expression = expression.slice(0, -1);
+  }
 
   updateDisplay();
 
 });
 
-
-// =====================================
-// CALCULATE
-// =====================================
+// =========================================
+// CALCULATE RESULT
+// =========================================
 
 function calculateResult() {
 
@@ -301,28 +634,36 @@ function calculateResult() {
 
     const oldExpression = expression;
 
+    const formatted = formatNumber(answer);
+
     lastAnswer = answer;
+
+    storageSet("kaiAnswer", String(answer));
 
     history.unshift({
       expression: oldExpression,
-      result: formatNumber(answer)
+      result: formatted
     });
 
     history = history.slice(0, 100);
 
-    localStorage.setItem(
+    storageSet(
       "kaiHistory",
       JSON.stringify(history)
     );
 
-    expression = formatNumber(answer);
+    expression = formatted;
+
+    justCalculated = true;
 
     updateDisplay();
     renderHistory();
 
-  } catch {
+  } catch (error) {
 
     resultDisplay.textContent = "Error";
+
+    console.warn("Calculation Error:", error.message);
 
   }
 
@@ -330,15 +671,16 @@ function calculateResult() {
 
 $("equalBtn").addEventListener("click", calculateResult);
 
-// =====================================
+// =========================================
 // SCIENTIFIC MODE
-// =====================================
+// =========================================
 
 $("scientificBtn").addEventListener("click", () => {
 
   $("scientificPanel").classList.remove("hidden");
 
   $("scientificBtn").classList.add("active");
+
   $("standardBtn").classList.remove("active");
 
   $("modeLabel").textContent = "SCIENTIFIC MODE";
@@ -350,44 +692,88 @@ $("standardBtn").addEventListener("click", () => {
   $("scientificPanel").classList.add("hidden");
 
   $("standardBtn").classList.add("active");
+
   $("scientificBtn").classList.remove("active");
 
   $("modeLabel").textContent = "STANDARD MODE";
 
 });
 
-// =====================================
-// HISTORY PANEL
-// =====================================
+// =========================================
+// DEG / RAD CONTROL
+// =========================================
+
+const angleButton = document.createElement("button");
+
+angleButton.type = "button";
+angleButton.id = "angleBtn";
+angleButton.textContent = angleMode;
+
+angleButton.style.cssText = `
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--accent-2);
+  border-radius: 8px;
+  padding: 5px 9px;
+  font-size: 11px;
+  font-weight: bold;
+  cursor: pointer;
+  margin-left: 8px;
+`;
+
+$("modeLabel").insertAdjacentElement(
+  "afterend",
+  angleButton
+);
+
+angleButton.addEventListener("click", () => {
+
+  angleMode = angleMode === "DEG" ? "RAD" : "DEG";
+
+  angleButton.textContent = angleMode;
+
+  storageSet("kaiAngleMode", angleMode);
+
+  updateDisplay();
+
+});
+
+// =========================================
+// HISTORY
+// =========================================
 
 function renderHistory() {
 
   const list = $("historyList");
 
-  list.innerHTML = "";
+  list.replaceChildren();
 
-  if (history.length === 0) {
+  if (!history.length) {
 
-    list.innerHTML = `
-      <p class="empty-history">
-        No calculations yet.
-      </p>
-    `;
+    const empty = document.createElement("p");
+
+    empty.className = "empty-history";
+    empty.textContent = "No calculations yet.";
+
+    list.appendChild(empty);
 
     return;
+
   }
 
-  history.forEach((item, index) => {
+  history.forEach(item => {
 
     const div = document.createElement("div");
 
     div.className = "history-item";
 
     const exp = document.createElement("div");
+
     exp.className = "history-expression";
     exp.textContent = item.expression;
 
     const res = document.createElement("div");
+
     res.className = "history-result";
     res.textContent = "= " + item.result;
 
@@ -396,6 +782,9 @@ function renderHistory() {
     div.addEventListener("click", () => {
 
       expression = item.expression;
+
+      justCalculated = false;
+
       updateDisplay();
 
       $("historyPanel").classList.add("hidden");
@@ -426,17 +815,17 @@ $("clearHistoryBtn").addEventListener("click", () => {
 
   history = [];
 
-  localStorage.removeItem("kaiHistory");
+  storageRemove("kaiHistory");
 
   renderHistory();
 
 });
 
-// =====================================
+// =========================================
 // LIGHT / DARK THEME
-// =====================================
+// =========================================
 
-const savedTheme = localStorage.getItem("kaiTheme");
+const savedTheme = storageGet("kaiTheme", "dark");
 
 if (savedTheme === "light") {
   document.body.classList.add("light");
@@ -461,48 +850,78 @@ $("themeBtn").addEventListener("click", () => {
     ? "light"
     : "dark";
 
-  localStorage.setItem("kaiTheme", theme);
+  storageSet("kaiTheme", theme);
 
   updateThemeIcon();
 
 });
 
-// =====================================
+// =========================================
 // KEYBOARD SUPPORT
-// =====================================
+// =========================================
 
 document.addEventListener("keydown", event => {
 
-  if (event.key >= "0" && event.key <= "9") {
-    addValue(event.key);
+  if (
+    event.target.tagName === "INPUT" ||
+    event.target.tagName === "TEXTAREA"
+  ) {
+    return;
   }
 
-  else if (["+", "-", "*", "/", ".", "(", ")", "%", "^", "!"].includes(event.key)) {
+  if (/^[0-9]$/.test(event.key)) {
+
     addValue(event.key);
+
   }
 
-  else if (event.key === "Enter" || event.key === "=") {
+  else if (
+    ["+", "-", "*", "/", ".", "(", ")", "%", "^", "!"].includes(event.key)
+  ) {
+
+    addValue(event.key);
+
+  }
+
+  else if (
+    event.key === "Enter" ||
+    event.key === "="
+  ) {
+
     event.preventDefault();
+
     calculateResult();
+
   }
 
   else if (event.key === "Backspace") {
+
     expression = expression.slice(0, -1);
+
+    justCalculated = false;
+
     updateDisplay();
+
   }
 
   else if (event.key === "Escape") {
+
     expression = "";
+
+    justCalculated = false;
+
     updateDisplay();
+
   }
 
 });
 
-// =====================================
+// =========================================
 // INITIALIZE
-// =====================================
+// =========================================
 
 renderHistory();
+
 updateDisplay();
 
-console.log("KAI Premium Calculator Loaded!");
+console.log("KAI CALCULATOR v2.0 LOADED SUCCESSFULLY");
