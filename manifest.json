@@ -1,9 +1,8 @@
-
 {
   "id": "./",
-  "name": "KAI - PREMIUM CALCULATOR",
+  "name": "KAI CALCULATOR",
   "short_name": "KAI CALC",
-  "description": "Premium Scientific Calculator",
+  "description": "A Premium Scientific Calculator",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
