@@ -1,0 +1,13 @@
+
+{
+  "id": "./",
+  "name": "KAI - PREMIUM CALCULATOR",
+  "short_name": "KAI CALC",
+  "description": "Premium Scientific Calculator",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b1020",
+  "theme_color": "#0b1020"
+}
