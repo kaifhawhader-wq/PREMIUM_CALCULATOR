@@ -1,6 +1,6 @@
 
 /* =====================================
-   NOVACALC - PREMIUM CALCULATOR ENGINE
+   KAI - PREMIUM CALCULATOR ENGINE
 ===================================== */
 
 const $ = id => document.getElementById(id);
@@ -10,7 +10,7 @@ const resultDisplay = $("result");
 
 let expression = "";
 let lastAnswer = 0;
-let history = JSON.parse(localStorage.getItem("novaHistory") || "[]");
+let history = JSON.parse(localStorage.getItem("kaiHistory") || "[]");
 
 // =====================================
 // DISPLAY
@@ -311,7 +311,7 @@ function calculateResult() {
     history = history.slice(0, 100);
 
     localStorage.setItem(
-      "novaHistory",
+      "kaiHistory",
       JSON.stringify(history)
     );
 
@@ -426,7 +426,7 @@ $("clearHistoryBtn").addEventListener("click", () => {
 
   history = [];
 
-  localStorage.removeItem("novaHistory");
+  localStorage.removeItem("kaiHistory");
 
   renderHistory();
 
@@ -436,7 +436,7 @@ $("clearHistoryBtn").addEventListener("click", () => {
 // LIGHT / DARK THEME
 // =====================================
 
-const savedTheme = localStorage.getItem("novaTheme");
+const savedTheme = localStorage.getItem("kaiTheme");
 
 if (savedTheme === "light") {
   document.body.classList.add("light");
@@ -461,7 +461,7 @@ $("themeBtn").addEventListener("click", () => {
     ? "light"
     : "dark";
 
-  localStorage.setItem("novaTheme", theme);
+  localStorage.setItem("kaiTheme", theme);
 
   updateThemeIcon();
 
@@ -505,4 +505,4 @@ document.addEventListener("keydown", event => {
 renderHistory();
 updateDisplay();
 
-console.log("NovaCalc Premium Calculator Loaded!");
+console.log("KAI Premium Calculator Loaded!");
